@@ -1,0 +1,15 @@
+FROM python:latest
+
+WORKDIR /app
+
+RUN apt-get update
+
+COPY . . 
+
+RUN pip install --upgrade pip
+
+RUN pip install -r app/requirements.txt
+
+VOLUME /app/data
+
+CMD ["python", "app/api.py"]
