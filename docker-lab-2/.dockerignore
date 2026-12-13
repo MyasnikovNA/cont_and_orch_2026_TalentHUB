@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.secrets
+secrets
+data
+**/__pycache__
+**/*.py[cod]
+.venv
+venv
+*.db
+*.sqlite
+*.sqlite3
+README.md
+docker-compose.yml

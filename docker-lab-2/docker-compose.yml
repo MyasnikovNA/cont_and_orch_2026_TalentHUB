@@ -1,0 +1,125 @@
+name: weather-dashboard
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${POSTGRES_CONTAINER_NAME}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD_FILE: ${DB_PASSWORD_FILE}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - weather-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  weather-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE}
+    container_name: ${INIT_CONTAINER}
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      DB_PASSWORD_FILE: ${DB_PASSWORD_FILE}
+    secrets:
+      - postgres_password
+    command: ["python", "init_db.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - weather-network
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+  weather-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE}
+    container_name: ${API_CONTAINER}
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      DB_PASSWORD_FILE: ${DB_PASSWORD_FILE}
+    secrets:
+      - postgres_password
+    command: ["gunicorn", "--bind=0.0.0.0:8000", "--workers=2", "--access-logfile=-", "--error-logfile=-", "api:app"]
+    depends_on:
+      weather-init:
+        condition: service_completed_successfully
+    ports:
+      - "${API_BIND_ADDRESS}:${API_PORT}:8000"
+    networks:
+      - weather-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+
+  weather-collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE}
+    container_name: ${COLLECTOR_CONTAINER}
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      DB_PASSWORD_FILE: ${DB_PASSWORD_FILE}
+      UPDATE_INTERVAL_HOURS: ${UPDATE_INTERVAL_HOURS}
+    secrets:
+      - postgres_password
+    command: ["python", "collector.py"]
+    depends_on:
+      weather-init:
+        condition: service_completed_successfully
+    networks:
+      - weather-network
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres-data:
+    name: LAB2_data
+
+networks:
+  weather-network:
+    driver: bridge
+
+secrets:
+  postgres_password:
+    file: ./.secrets/postgres_password.txt
