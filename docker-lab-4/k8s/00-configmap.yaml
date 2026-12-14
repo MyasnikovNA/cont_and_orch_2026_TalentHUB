@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: weather-config
+  labels:
+    app: weather-dashboard
+    component: config
+    lab: lab4
+data:
+  POSTGRES_DB: weather
+  POSTGRES_USER: weather_app
+  DB_HOST: postgres
+  DB_PORT: '5432'
+  DB_PASSWORD_FILE: /run/secrets/postgres_password
+  UPDATE_INTERVAL_HOURS: '6'

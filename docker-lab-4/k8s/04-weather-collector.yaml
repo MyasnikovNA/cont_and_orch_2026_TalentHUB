@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weather-collector
+  labels:
+    app: weather-dashboard
+    component: collector
+    lab: lab4
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: weather-dashboard
+      component: collector
+  template:
+    metadata:
+      labels:
+        app: weather-dashboard
+        component: collector
+        lab: lab4
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+      - name: weather-init
+        image: weather-dashboard:4.0
+        imagePullPolicy: Never
+        command: ["python", "init_db.py"]
+        envFrom:
+        - configMapRef:
+            name: weather-config
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: postgres-password
+          mountPath: /run/secrets
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      containers:
+      - name: weather-collector
+        image: weather-dashboard:4.0
+        imagePullPolicy: Never
+        command: ["python", "collector.py"]
+        envFrom:
+        - configMapRef:
+            name: weather-config
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: postgres-password
+          mountPath: /run/secrets
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: postgres-password
+        secret:
+          secretName: postgres-secret
+      - name: tmp
+        emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
